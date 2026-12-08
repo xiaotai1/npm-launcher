@@ -11,7 +11,7 @@ mod terminal;
 #[cfg(target_os = "windows")]
 mod tray;
 
-use tauri::Manager;
+use tauri::{window::Color, Manager, Theme, WebviewWindowBuilder};
 
 #[cfg(target_os = "macos")]
 fn install_macos_menu(app: &tauri::App) -> tauri::Result<()> {
@@ -63,19 +63,58 @@ fn install_macos_menu(app: &tauri::App) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    let main_window = context
+        .config_mut()
+        .app
+        .windows
+        .iter_mut()
+        .find(|window| window.label == "main" && window.create)
+        .map(|window| {
+            let config = window.clone();
+            window.create = false;
+            config
+        });
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
+        .setup(move |app| {
             // 单实例限制：若已有实例在运行，本进程直接退出
             if !single_instance::ensure(app.handle()) {
                 std::process::exit(0);
             }
             let state = state::AppState::new(app.handle()).map_err(std::io::Error::other)?;
             app.manage(state);
+            if let Some(window_config) = main_window {
+                let state = app.state::<state::AppState>();
+                let theme = match config::load_config(&state.config_path).theme {
+                    models::Theme::Light => Some(Theme::Light),
+                    models::Theme::Dark => Some(Theme::Dark),
+                    models::Theme::System => None,
+                };
+                let window = WebviewWindowBuilder::from_config(app, &window_config)?
+                    .theme(theme)
+                    .visible(false)
+                    .build()?;
+                let color = match theme.or_else(|| window.theme().ok()) {
+                    Some(Theme::Dark) => Color(0x10, 0x18, 0x27, 255),
+                    _ => Color(0xf0, 0xf2, 0xf5, 255),
+                };
+                // Match the page background before the first visible frame.
+                if let Err(error) = window.set_background_color(Some(color)) {
+                    eprintln!("设置主窗口背景色失败：{error}");
+                }
+                if window_config.visible {
+                    window.show()?;
+                    if window_config.focus {
+                        let _ = window.set_focus();
+                    }
+                }
+            }
             #[cfg(target_os = "windows")]
             tray::setup_tray(app).map_err(std::io::Error::other)?;
             #[cfg(target_os = "macos")]
@@ -142,7 +181,7 @@ pub fn run() {
             commands::pty_resize,
             commands::pty_kill,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("启动 NPM Launcher 失败");
     app.run(|app, event| {
         #[cfg(target_os = "macos")]
