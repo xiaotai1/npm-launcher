@@ -7,7 +7,7 @@ const { computed, ref } = require('vue')
 
 const source = fs.readFileSync('src/renderer/src/app/useAppUpdater.ts', 'utf8')
 
-function createUpdater({ download, install, close, relaunch } = {}) {
+function createUpdater({ download, install, close, relaunch, prepare } = {}) {
   const calls = []
   let resolveDownload
   let rejectDownload
@@ -23,7 +23,10 @@ function createUpdater({ download, install, close, relaunch } = {}) {
   const modules = {
     '@tauri-apps/api/app': { getVersion: async () => '1.0.19' },
     '@tauri-apps/plugin-process': { relaunch: relaunch || (async () => { calls.push('relaunch') }) },
-    '@tauri-apps/plugin-updater': { check: async () => update },
+    './updateTransport': {
+      checkAppUpdate: async () => update,
+      prepareUpdateDownload: prepare || (async () => {}),
+    },
     vue: { computed, ref },
     './updateHelpers': {
       calculateDownloadProgress: (downloaded, total) => total ? Math.min(100, Math.max(0, Math.floor(downloaded / total * 100))) : null,
@@ -48,7 +51,7 @@ async function beginDownload(fixture) {
   const result = await Promise.race([fixture.updater.checkForUpdates(), new Promise((_, reject) => setTimeout(() => reject(new Error('update check timed out')), 1000))])
   assert.equal(result, 'available')
   const operation = fixture.updater.installUpdate()
-  await Promise.resolve()
+  await new Promise(resolve => setImmediate(resolve))
   return { operation }
 }
 
@@ -101,4 +104,24 @@ test('The close action cannot cancel an installation already in progress', async
   assert.equal(fixture.updater.dialogVisible.value, true)
   assert.equal(fixture.updater.status.value, 'installing')
   void operation
+})
+
+test('Proxy preparation failure never starts the download or installation', async () => {
+  const fixture = createUpdater({ prepare: async () => { throw new Error('PAC unavailable') } })
+  await fixture.updater.checkForUpdates()
+  await assert.rejects(fixture.updater.installUpdate(), /PAC unavailable/)
+  assert.deepEqual(fixture.calls, [])
+  assert.equal(fixture.updater.status.value, 'error')
+})
+
+test('Cancellation while resolving the proxy never starts the download', async () => {
+  let completePreparation
+  const fixture = createUpdater({ prepare: () => new Promise(resolve => { completePreparation = resolve }) })
+  await fixture.updater.checkForUpdates()
+  const operation = fixture.updater.installUpdate()
+  fixture.updater.closeDialog()
+  completePreparation()
+  await operation
+  assert.deepEqual(fixture.calls, ['close'])
+  assert.equal(fixture.updater.status.value, 'idle')
 })

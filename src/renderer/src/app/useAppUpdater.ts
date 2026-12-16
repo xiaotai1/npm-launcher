@@ -1,8 +1,9 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { relaunch } from '@tauri-apps/plugin-process'
-import { check, type DownloadEvent, type Update } from '@tauri-apps/plugin-updater'
+import type { DownloadEvent, Update } from '@tauri-apps/plugin-updater'
 import { computed, ref } from 'vue'
 import { calculateDownloadProgress, getUpdaterErrorMessage } from './updateHelpers'
+import { checkAppUpdate, prepareUpdateDownload } from './updateTransport'
 
 export type UpdaterStatus = 'idle' | 'checking' | 'available' | 'downloading' | 'installing' | 'error'
 export type UpdateCheckResult = 'available' | 'current' | 'development' | 'busy' | 'error'
@@ -32,7 +33,7 @@ export function useAppUpdater() {
     errorMessage.value = ''
     try {
       currentVersion.value = await getVersion()
-      const update = await check({ timeout: 15_000 })
+      const update = await checkAppUpdate()
       if (!update) {
         if (pendingUpdate) await pendingUpdate.close()
         pendingUpdate = null
@@ -81,16 +82,19 @@ export function useAppUpdater() {
     totalBytes.value = null
     errorMessage.value = ''
     try {
-      await update.download((event: DownloadEvent) => {
-        if (event.event === 'Started') {
-          totalBytes.value = event.data.contentLength ?? null
-          return
-        }
-        if (event.event === 'Progress') {
-          downloadedBytes.value += event.data.chunkLength
-          return
-        }
-      })
+      await prepareUpdateDownload(update)
+      if (!cancelDownloadRequested) {
+        await update.download((event: DownloadEvent) => {
+          if (event.event === 'Started') {
+            totalBytes.value = event.data.contentLength ?? null
+            return
+          }
+          if (event.event === 'Progress') {
+            downloadedBytes.value += event.data.chunkLength
+            return
+          }
+        })
+      }
       if (cancelDownloadRequested) {
         await update.close()
         if (pendingUpdate === update) pendingUpdate = null

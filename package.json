@@ -12,7 +12,7 @@
     "preview": "vite preview --config vite.config.mts",
     "start": "tauri dev",
     "release": "node scripts/release.js",
-    "test:updater": "node --test scripts/update-helpers.test.cjs",
+    "test:updater": "node --test scripts/update-helpers.test.cjs scripts/updater-cancellation.test.cjs scripts/update-transport.test.cjs",
     "dist": "node scripts/bump-version.js && tauri build",
     "dist:all": "node scripts/bump-version.js && tauri build",
     "dist:win": "node scripts/bump-version.js --skip && tauri build --bundles nsis",

@@ -8,6 +8,7 @@ mod process;
 mod single_instance;
 mod state;
 mod terminal;
+mod updater_network;
 #[cfg(target_os = "windows")]
 mod tray;
 
@@ -138,6 +139,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            updater_network::check_app_update,
+            updater_network::prepare_update_download,
             commands::get_config,
             commands::save_config,
             commands::export_config,
