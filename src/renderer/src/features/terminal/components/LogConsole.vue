@@ -123,6 +123,24 @@ function initTerminal() {
   fitAddon = new FitAddon()
   terminal.loadAddon(fitAddon)
   terminal.open(terminalContainer.value)
+  // 只读日志也会被 xterm 按终端控制键处理，选区复制需显式写入剪贴板。
+  terminal.attachCustomKeyEventHandler((event: KeyboardEvent) => {
+    if (event.type !== 'keydown' || event.altKey || event.shiftKey) return true
+    const copyModifier = isMac.value
+      ? event.metaKey && !event.ctrlKey
+      : event.ctrlKey && !event.metaKey
+    if (!copyModifier || event.key.toLowerCase() !== 'c') return true
+
+    const selection = terminal?.getSelection()
+    if (!selection) return true
+
+    event.preventDefault()
+    void window.desktopAPI.writeClipboardText(selection).catch(error => {
+      console.error('复制日志内容失败', error)
+      emit('export-result', false, '复制日志内容失败，请重试')
+    })
+    return false
+  })
   cleanupDragRecovery = installTerminalDragRecovery(terminalContainer.value, () => terminal?.clearSelection())
 
   nextTick(() => {
@@ -323,7 +341,8 @@ async function copyLaunchCommand() {
       </div>
     </div>
     <div class="terminal-region">
-      <div ref="terminalContainer" :class="['terminal-canvas', { hidden: showEmptyState }]"></div>
+      <!-- xterm 先准备原生菜单的选区，再阻止全局菜单拦截器取消本次右键。 -->
+      <div ref="terminalContainer" :class="['terminal-canvas', { hidden: showEmptyState }]" @contextmenu.stop></div>
       <div v-if="showNoMatchState" class="console-no-match" aria-live="polite">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
