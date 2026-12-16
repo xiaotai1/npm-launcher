@@ -17,6 +17,7 @@ export function useAppUpdater() {
   const totalBytes = ref<number | null>(null)
   const errorMessage = ref('')
   let pendingUpdate: Update | null = null
+  let cancelDownloadRequested = false
 
   const checking = computed(() => status.value === 'checking')
   const updateAvailable = computed(() => pendingUpdate !== null)
@@ -61,18 +62,26 @@ export function useAppUpdater() {
   }
 
   function closeDialog() {
-    if (!operationLocked.value) dialogVisible.value = false
+    if (status.value === 'installing') return
+    if (status.value === 'downloading') {
+      cancelDownloadRequested = true
+      dialogVisible.value = false
+      return
+    }
+    dialogVisible.value = false
   }
 
   async function installUpdate() {
     if (!pendingUpdate || operationLocked.value) return
 
+    const update = pendingUpdate
+    cancelDownloadRequested = false
     status.value = 'downloading'
     downloadedBytes.value = 0
     totalBytes.value = null
     errorMessage.value = ''
     try {
-      await pendingUpdate.downloadAndInstall((event: DownloadEvent) => {
+      await update.download((event: DownloadEvent) => {
         if (event.event === 'Started') {
           totalBytes.value = event.data.contentLength ?? null
           return
@@ -81,11 +90,29 @@ export function useAppUpdater() {
           downloadedBytes.value += event.data.chunkLength
           return
         }
-        status.value = 'installing'
       })
+      if (cancelDownloadRequested) {
+        await update.close()
+        if (pendingUpdate === update) pendingUpdate = null
+        status.value = 'idle'
+        downloadedBytes.value = 0
+        totalBytes.value = null
+        return
+      }
+      status.value = 'installing'
+      await update.install()
       status.value = 'installing'
       await relaunch()
     } catch (error) {
+      if (cancelDownloadRequested) {
+        await update.close().catch(() => {})
+        if (pendingUpdate === update) pendingUpdate = null
+        cancelDownloadRequested = false
+        status.value = 'idle'
+        downloadedBytes.value = 0
+        totalBytes.value = null
+        return
+      }
       errorMessage.value = getUpdaterErrorMessage(error)
       status.value = 'error'
       throw error

@@ -21,13 +21,13 @@ const emit = defineEmits<{
 
 const cancelButtonRef = ref<HTMLButtonElement | null>(null)
 
-const isLocked = () => props.status === 'downloading' || props.status === 'installing'
+const isInstalling = () => props.status === 'installing'
 
 function close() {
-  if (!isLocked()) emit('close')
+  if (!isInstalling()) emit('close')
 }
 
-// BaseDialog 负责 Esc/关闭；下载/安装期间禁止关闭
+// 下载时关闭会取消本次更新；进入安装阶段后，安装器会接管更新。
 function requestClose() {
   close()
 }
@@ -46,7 +46,7 @@ function installButtonLabel() {
     title="发现新版本"
     eyebrow="应用更新"
     size="lg"
-    :closeable="isLocked() ? false : true"
+    :closeable="!isInstalling()"
     autofocus="first"
     @close="requestClose"
   >
@@ -82,10 +82,10 @@ function installButtonLabel() {
     </div>
 
     <template #footer>
-      <button ref="cancelButtonRef" type="button" class="button-secondary" :disabled="isLocked()" @click="close">
-        稍后更新
+      <button ref="cancelButtonRef" type="button" class="button-secondary" :disabled="isInstalling()" @click="close">
+        {{ status === 'downloading' ? '取消下载' : '稍后更新' }}
       </button>
-      <button type="button" class="button-primary" :disabled="isLocked()" @click="emit('install')">
+      <button type="button" class="button-primary" :disabled="isInstalling() || status === 'downloading'" @click="emit('install')">
         {{ installButtonLabel() }}
       </button>
     </template>
