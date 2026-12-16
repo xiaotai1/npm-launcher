@@ -2403,7 +2403,7 @@ dependencies = [
 
 [[package]]
 name = "npm-launcher"
-version = "1.0.20"
+version = "1.0.21"
 dependencies = [
  "chrono",
  "encoding_rs",
