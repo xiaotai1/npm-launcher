@@ -606,6 +606,7 @@ async function copyLaunchCommand() {
 :deep(.xterm) {
   padding: 4px 8px;
   height: 100%;
+  box-sizing: border-box;
 }
 
 .terminal-region { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--console-bg); }
