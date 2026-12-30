@@ -604,13 +604,15 @@ async function copyLaunchCommand() {
 }
 
 :deep(.xterm) {
-  padding: 4px 8px;
+  /* 额外预留右侧滚动区域，避免 xterm 的最后一列落入滚动条覆盖范围。 */
+  padding: 4px 24px 4px 8px;
+  width: 100%;
   height: 100%;
   box-sizing: border-box;
 }
 
 .terminal-region { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--console-bg); }
-.terminal-canvas { flex: 1; min-height: 0; border: none; outline: none; }
+.terminal-canvas { flex: 1; min-width: 0; min-height: 0; width: 100%; border: none; outline: none; }
 .terminal-canvas.hidden { visibility: hidden; }
 :deep(.terminal-canvas .xterm-cursor-layer) { display: none !important; }
 .console-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 36px 28px; text-align: center; pointer-events: none; overflow: hidden; animation: consoleEmptyFade 320ms cubic-bezier(0.16, 1, 0.3, 1); }
